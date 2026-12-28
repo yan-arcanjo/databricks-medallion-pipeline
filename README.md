@@ -12,15 +12,15 @@ samples.bakehouse.sales_transactions → bronze → silver → gold
 
 | Camada | O que faz | Tabela |
 |---|---|---|
-| Bronze | copia as vendas, sem tratamento | `bronze.vendas` |
-| Silver | padroniza as colunas, remove vendas inválidas e o número do cartão | `silver.vendas` |
-| Gold | soma vendas, itens e faturamento por dia e produto | `gold.vendas_por_produto` |
+| Bronze | copia a origem e registra a hora da ingestão em `ingested_at` | `bronze.sales` |
+| Silver | padroniza: colunas em `snake_case`; textos com `trim`, `upper` e nulo vira vazio | `silver.sales` |
+| Gold | soma vendas, itens e faturamento por dia e produto | `gold.sales_by_product` |
 
 ## Destaques
 
 - **Jobs como código:** cada YAML em `resources/jobs/` vira um job no Databricks, com Databricks Asset Bundles.
-- **Um notebook para todas as camadas:** query, origem, destino e chaves são parâmetros definidos no YAML.
-- **Três modos de carga:** `window`, `merge` e `full`, escolhidos ao executar o job.
+- **Um notebook por camada:** a mesma lógica atende qualquer tabela, definida por parâmetros no YAML.
+- **Modos de carga:** `window`, `merge` e `full`, escolhidos ao executar o job.
 - **Reprocessamento sem duplicar:** por datas ou por quantidade de dias.
 - **Ambientes separados:** `dev` e `prod` gravam em catálogos diferentes do Unity Catalog.
 - **CI/CD:** o pull request valida o bundle, e o merge na `main` publica em produção.
@@ -31,8 +31,10 @@ samples.bakehouse.sales_transactions → bronze → silver → gold
 |---|---|
 | `databricks.yml` | define o projeto e os ambientes `dev` e `prod` |
 | `resources/jobs/` | um YAML por job |
-| `src/carga_generica.py` | notebook que executa uma query e grava o resultado |
-| `src/bronze/`, `src/silver/`, `src/gold/` | uma query por tabela: `src/silver/vendas.sql` grava `silver.vendas` |
+| `src/bronze.py`, `src/silver.py`, `src/gold.py` | um notebook por camada |
+| `src/sql/` | queries da gold |
+| `src/utils/load_modes.py` | período e gravação: `window`, `merge` e `full` |
+| `src/utils/naming.py` | conversão de nomes para `snake_case` |
 | `setup/` | SQL de criação dos catálogos e schemas |
 | `.github/workflows/ci-cd.yml` | validação e deploy pelo GitHub Actions |
 
@@ -92,16 +94,16 @@ O deploy em `dev` é manual e cria uma cópia do job com o seu nome no prefixo:
 
 ```bash
 databricks bundle deploy -t dev
-databricks bundle run vendas_padaria -t dev --params "modo_carga=full"
+databricks bundle run bakery_sales -t dev --params "load_mode=full"
 ```
 
-Os dados de exemplo vão de 01/05/2024 a 17/05/2024.
+As tabelas são criadas na primeira execução. Os dados de exemplo vão de 01/05/2024 a 17/05/2024.
 
 ## Publicar em produção
 
 1. Envie a mudança para a branch `developer`.
 2. Abra um PR para a `main`. O GitHub Actions valida o bundle.
-3. Faça o merge. O GitHub Actions publica o job `vendas_padaria` em `prod`.
+3. Faça o merge. O GitHub Actions publica o job `bakery_sales` em `prod`.
 
 O deploy cria ou atualiza o job, mas não o executa. O agendamento está pausado, porque os dados de exemplo são de 2024.
 
@@ -111,37 +113,38 @@ No Databricks, abra o job, escolha **Run now with different settings** e altere 
 
 | Parâmetro | Padrão | Para que serve |
 |---|---|---|
-| `modo_carga` | `window` | como gravar (veja abaixo) |
-| `dias` | `1` | quantidade de dias, terminando em `data_fim` |
-| `data_inicio` | vazio | início do período, `AAAA-MM-DD`; se informado, `dias` é ignorado |
-| `data_fim` | vazio (ontem) | fim do período, incluso |
+| `load_mode` | `window` | como gravar (veja abaixo) |
+| `days` | `1` | quantidade de dias, terminando em `end_date` |
+| `start_date` | vazio | início do período, `AAAA-MM-DD`; se informado, `days` é ignorado |
+| `end_date` | vazio (ontem) | fim do período, incluso |
 
 | Modo | O que faz | Quando usar |
 |---|---|---|
-| `window` | apaga e regrava só o período | dia a dia e reprocessamento |
-| `merge` | atualiza as linhas existentes e insere as novas, pela chave; não apaga nada | origem que envia correções |
+| `window` | regrava só o período | dia a dia e reprocessamento |
+| `merge` | atualiza as linhas existentes e insere as novas; não apaga nada | origem que envia correções |
 | `full` | recarrega a tabela inteira; exige datas vazias | primeira carga ou mudança de regra |
 
-O `full` só recupera o que ainda existe na origem.
+O `merge` exige o parâmetro `keys` em cada task, com a chave da tabela. O `full` só recupera o que ainda existe na origem.
+
+Ao reexecutar uma falha em outro dia, informe as datas: sem elas, o job usa o dia anterior à execução.
 
 ## Criar um novo job
 
-Para uma nova tabela, crie a query na pasta da camada e adicione uma task ao YAML do job:
+Para uma nova tabela, adicione as tasks ao YAML do job:
 
 ```yaml
-- task_key: gold_vendas_por_franquia
+- task_key: silver_customers
   depends_on:
-    - task_key: silver_vendas
+    - task_key: bronze_customers
   notebook_task:
-    notebook_path: ../../src/carga_generica.py
+    notebook_path: ../../src/silver.py
     base_parameters:
-      query_path: ${workspace.file_path}/src/gold/vendas_por_franquia.sql
-      tabela_origem: silver.vendas
-      tabela_destino: gold.vendas_por_franquia
-      chaves: data, id_franquia
-      coluna_data: data
+      source_table: bronze.customers
+      target_table: silver.customers
+      keys: customer_id # opcional: só para load_mode=merge
 ```
 
-A query deve ler de `IDENTIFIER(:tabela_origem)`, filtrar por `:data_inicio` e `:data_fim` e devolver a coluna informada em `coluna_data`.
+- **Bronze:** também recebe `date_column`, a coluna de data da origem.
+- **Gold:** no lugar de `source_table`, recebe `query_path`. A query escolhe as tabelas que lê, filtra por `:start_date` e `:end_date` e devolve a coluna `event_date`.
 
-Para um novo job, copie `resources/jobs/vendas_padaria.yml` e troque o identificador, o `name` e as tasks.
+Para um novo job, copie `resources/jobs/bakery_sales.yml` e troque o identificador, o `name` e as tasks.

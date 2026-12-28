@@ -1,0 +1,61 @@
+resources:
+  jobs:
+    bakery_sales: # identificador único entre todos os YAMLs
+      name: bakery_sales
+
+      schedule:
+        quartz_cron_expression: "0 0 8 * * ?" # todo dia às 08:00
+        timezone_id: America/Sao_Paulo
+        pause_status: PAUSED # v0: a origem só tem dados de maio de 2024
+
+      # Uma execução por vez; as demais esperam na fila.
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+
+      # Valem para todas as tasks e podem ser alterados ao executar o job.
+      parameters:
+        - name: catalog
+          default: ${var.catalog}
+        # window: substitui só o período | merge: atualiza e insere (exige keys na task)
+        # full: recarrega a tabela inteira (exige datas vazias)
+        - name: load_mode
+          default: window
+        # Quantidade de dias, terminando em end_date. Ignorado se houver start_date.
+        - name: days
+          default: "1"
+        # AAAA-MM-DD, as duas inclusas. Vazias: termina ontem.
+        - name: start_date
+          default: ""
+        - name: end_date
+          default: ""
+        - name: timezone # usado para saber que dia foi ontem
+          default: America/Sao_Paulo
+
+      # Sem cluster definido, as tasks rodam em serverless.
+      tasks:
+        - task_key: bronze_sales
+          notebook_task:
+            notebook_path: ../../src/bronze.py # relativo a este YAML
+            base_parameters:
+              source_table: samples.bakehouse.sales_transactions
+              target_table: bronze.sales
+              date_column: dateTime
+
+        - task_key: silver_sales
+          depends_on:
+            - task_key: bronze_sales
+          notebook_task:
+            notebook_path: ../../src/silver.py
+            base_parameters:
+              source_table: bronze.sales
+              target_table: silver.sales
+
+        - task_key: gold_sales_by_product
+          depends_on:
+            - task_key: silver_sales
+          notebook_task:
+            notebook_path: ../../src/gold.py
+            base_parameters:
+              query_path: ${workspace.file_path}/src/sql/sales_by_product.sql
+              target_table: gold.sales_by_product
