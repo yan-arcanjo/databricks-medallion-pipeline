@@ -18,7 +18,7 @@ samples.nyctaxi.trips → bronze → silver → gold
 
 - **Jobs como código:** cada YAML em `resources/jobs/` vira um job no Databricks, com Databricks Asset Bundles.
 - **Reprocessamento por data:** o mesmo job recebe `data_inicio` e `data_fim` e substitui só o período, sem duplicar.
-- **Gold genérica:** um único notebook executa qualquer query de `src/sql/`, definida no YAML.
+- **Gold genérica:** um único notebook executa qualquer query de `src/gold/sql/`, definida no YAML.
 - **Ambientes separados:** `dev` e `prod` gravam em catálogos diferentes do Unity Catalog.
 - **CI/CD:** o pull request valida o bundle, e o merge na `main` publica em produção.
 
@@ -28,8 +28,9 @@ samples.nyctaxi.trips → bronze → silver → gold
 |---|---|
 | `databricks.yml` | define o projeto e os ambientes `dev` e `prod` |
 | `resources/jobs/` | um YAML por job |
-| `src/` | notebooks; os específicos levam o nome da tabela que gravam |
-| `src/sql/` | queries usadas pela gold genérica |
+| `src/bronze/`, `src/silver/` | um notebook por tabela: `src/silver/corridas.py` grava `silver.corridas` |
+| `src/gold/gold_generico.py` | executa uma query e grava o resultado na tabela informada |
+| `src/gold/sql/` | queries usadas pela gold genérica |
 | `setup/` | SQL de criação dos catálogos e schemas |
 | `.github/workflows/ci-cd.yml` | validação e deploy pelo GitHub Actions |
 
@@ -109,5 +110,5 @@ No Databricks, abra o job, escolha **Run now with different settings** e informe
 ## Criar um novo job
 
 1. Copie `resources/jobs/corridas_taxi.yml` e troque o identificador, o `name` e as tasks.
-2. Para uma nova gold, crie a query em `src/sql/` e use `gold_generico.py`, informando `query_path` e `tabela_destino`.
+2. Para uma nova gold, crie a query em `src/gold/sql/` e use `gold_generico.py`, informando `query_path` e `tabela_destino`.
 3. Teste em `dev` e abra o PR.
