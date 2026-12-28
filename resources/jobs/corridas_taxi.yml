@@ -25,19 +25,19 @@ resources:
 
       # Sem cluster definido, as tasks de notebook rodam em serverless.
       tasks:
-        - task_key: bronze
+        - task_key: bronze_corridas
           notebook_task:
-            notebook_path: ../../src/bronze.py # relativo a este YAML
+            notebook_path: ../../src/bronze_corridas.py # relativo a este YAML
 
-        - task_key: silver
+        - task_key: silver_corridas
           depends_on:
-            - task_key: bronze
+            - task_key: bronze_corridas
           notebook_task:
-            notebook_path: ../../src/silver.py
+            notebook_path: ../../src/silver_corridas.py
 
         - task_key: gold_corridas_por_dia
           depends_on:
-            - task_key: silver
+            - task_key: silver_corridas
           notebook_task:
             notebook_path: ../../src/gold_generico.py
             base_parameters:
