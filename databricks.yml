@@ -1,0 +1,29 @@
+bundle:
+  name: databricks-project
+
+# Todo YAML colocado em resources/jobs/ vira job no deploy.
+include:
+  - resources/jobs/*.yml
+
+variables:
+  catalog:
+    description: Catálogo onde o ambiente grava os dados
+
+# O workspace vem da variável DATABRICKS_HOST (CI) ou do seu profile local.
+targets:
+  # Jobs ganham o prefixo [dev <usuario>] e os agendamentos ficam pausados.
+  dev:
+    mode: development
+    default: true
+    variables:
+      catalog: dev
+
+  # Publicado pelo GitHub Actions a cada push na main.
+  prod:
+    mode: production
+    variables:
+      catalog: prod
+    # Os jobs pertencem ao service principal; isto deixa o time enxergá-los.
+    permissions:
+      - group_name: users
+        level: CAN_VIEW
