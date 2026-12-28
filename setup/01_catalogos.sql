@@ -1,0 +1,10 @@
+-- Rodar uma única vez, como admin do workspace.
+CREATE CATALOG IF NOT EXISTS dev;
+CREATE SCHEMA IF NOT EXISTS dev.bronze;
+CREATE SCHEMA IF NOT EXISTS dev.silver;
+CREATE SCHEMA IF NOT EXISTS dev.gold;
+
+CREATE CATALOG IF NOT EXISTS prod;
+CREATE SCHEMA IF NOT EXISTS prod.bronze;
+CREATE SCHEMA IF NOT EXISTS prod.silver;
+CREATE SCHEMA IF NOT EXISTS prod.gold;

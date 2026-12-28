@@ -1,0 +1,37 @@
+name: Databricks
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  DATABRICKS_AUTH_TYPE: oauth-m2m
+  DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+  DATABRICKS_CLIENT_ID: ${{ vars.DATABRICKS_CLIENT_ID }}
+  DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    environment: dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@v1.33.0
+      - run: databricks bundle validate --target dev
+
+  deploy:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    environment: prod
+    concurrency: databricks-prod # um deploy por vez
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@v1.33.0
+      - run: databricks bundle validate --target prod
+      - run: databricks bundle deploy --target prod
