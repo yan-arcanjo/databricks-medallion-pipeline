@@ -1,5 +1,5 @@
 bundle:
-  name: databricks-project
+  name: databricks-medallion-pipeline
 
 # Todo YAML colocado em resources/jobs/ vira job no deploy.
 include:
