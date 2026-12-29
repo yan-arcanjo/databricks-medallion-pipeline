@@ -25,6 +25,7 @@ sales_franchises ──→ bronze → silver → qualidade ─┘
 - **Modos de carga:** `window`, `merge` e `full`, escolhidos ao executar o job.
 - **Reprocessamento sem duplicar:** por datas ou por quantidade de dias.
 - **Qualidade de dados:** regras com Great Expectations entre a silver e a gold; se uma regra crítica falhar, a gold não roda.
+- **Observabilidade:** dashboard com execuções, falhas e duração dos jobs, publicado pelo mesmo bundle.
 - **Ambientes separados:** `dev` e `prod` gravam em catálogos diferentes do Unity Catalog.
 - **CI/CD:** o pull request valida o bundle, e o merge na `main` publica em produção.
 
@@ -40,6 +41,7 @@ sales_franchises ──→ bronze → silver → qualidade ─┘
 | `src/sql/` | queries da gold |
 | `src/utils/load_modes.py` | período e gravação: `window`, `merge` e `full` |
 | `src/utils/naming.py` | conversão de nomes para `snake_case` |
+| `resources/dashboards/`, `src/dashboards/` | configuração e conteúdo do dashboard |
 | `setup/` | SQL de criação dos catálogos e schemas |
 | `.github/workflows/ci-cd.yml` | validação e deploy pelo GitHub Actions |
 
@@ -147,6 +149,12 @@ As regras ficam em `src/expectations/`, um arquivo por tabela. Exemplo de `sales
 - `on_failure: stop` interrompe o job antes da gold; `warn` só registra no log da task.
 
 A validação cobre o período carregado. Uma chave repetida em dias diferentes só é detectada em uma carga `full`.
+
+## Observabilidade
+
+O dashboard **Observabilidade dos jobs** mostra a última execução de cada job, as falhas recentes e a duração por task, com filtro de ambiente e período. Os dados vêm de `system.lakeflow` e podem levar alguns minutos para aparecer.
+
+Cada pessoa consulta com as próprias permissões, então precisa de leitura em `system.lakeflow`. O dashboard não envia alertas.
 
 ## Criar um novo job
 

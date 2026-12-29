@@ -1,0 +1,10 @@
+resources:
+  dashboards:
+    observability:
+      display_name: Observabilidade dos jobs
+      warehouse_id: ${var.warehouse_id}
+      file_path: ../../src/dashboards/observability.lvdash.json
+      # As consultas usam só o nome da tabela; estes campos completam o caminho.
+      dataset_catalog: system
+      dataset_schema: lakeflow
+      embed_credentials: false # cada pessoa consulta com as próprias permissões
