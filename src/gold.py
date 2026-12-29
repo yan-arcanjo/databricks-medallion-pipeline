@@ -4,6 +4,10 @@ from utils.load_modes import calculate_period, write_table
 
 p = dbutils.widgets.getAll()
 
+# Sem ela, o período trazido pela query substituiria a tabela inteira.
+if not p.get("date_column"):
+    raise ValueError("date_column é obrigatório na gold")
+
 start, end = calculate_period(
     p["load_mode"], p["start_date"], p["end_date"], p["days"], p["timezone"]
 )
@@ -21,4 +25,7 @@ df = spark.sql(query, args={"start_date": start, "end_date": end})
 
 # COMMAND ----------
 
-write_table(spark, df, target_table, p["load_mode"], start, end, p.get("keys"))
+write_table(
+    spark, df, target_table, p["date_column"], p["load_mode"], start, end,
+    keys=p.get("keys"), cluster_by=p.get("cluster_by"),
+)

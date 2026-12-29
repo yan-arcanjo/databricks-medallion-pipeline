@@ -1,0 +1,10 @@
+# Regras de qualidade da silver.franchises.
+# Uma franquia repetida contaria as vendas em dobro na gold.
+
+- expectation: ExpectColumnValuesToNotBeNull
+  column: franchise_id
+  on_failure: stop
+
+- expectation: ExpectColumnValuesToBeUnique
+  column: franchise_id
+  on_failure: stop

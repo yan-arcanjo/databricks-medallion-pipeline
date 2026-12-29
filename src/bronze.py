@@ -2,7 +2,7 @@
 # Copia a origem, sem tratamento, e registra quando cada linha foi ingerida.
 from pyspark.sql import functions as F
 
-from utils.load_modes import calculate_period, write_table
+from utils.load_modes import INGESTION_COLUMN, calculate_period, filter_period, write_table
 
 p = dbutils.widgets.getAll()
 
@@ -14,13 +14,17 @@ print(f"{target_table} | {p['load_mode']} | {start} até {end}")
 
 # COMMAND ----------
 
-df = (
-    spark.table(p["source_table"])
-    .withColumn("event_date", F.to_date(p["date_column"]))
-    .where(F.col("event_date").between(start, end))
-    .withColumn("ingested_at", F.current_timestamp())
-)
+df = spark.table(p["source_table"])
+
+if INGESTION_COLUMN in [c.lower() for c in df.columns]:
+    raise ValueError(f"{p['source_table']} já tem a coluna {INGESTION_COLUMN}, reservada do pipeline")
+
+df = filter_period(df, p.get("date_column"), p["load_mode"], start, end)
+df = df.withColumn(INGESTION_COLUMN, F.current_timestamp())
 
 # COMMAND ----------
 
-write_table(spark, df, target_table, p["load_mode"], start, end, p.get("keys"))
+write_table(
+    spark, df, target_table, p.get("date_column"), p["load_mode"], start, end,
+    keys=p.get("keys"), cluster_by=p.get("cluster_by"),
+)
