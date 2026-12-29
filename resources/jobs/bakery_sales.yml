@@ -70,3 +70,30 @@ resources:
             base_parameters:
               query_path: ${workspace.file_path}/src/sql/sales_by_product.sql
               target_table: gold.sales_by_product
+
+        # Cadastro: sem date_column, é recarregado inteiro a cada execução.
+        - task_key: bronze_franchises
+          notebook_task:
+            notebook_path: ../../src/bronze.py
+            base_parameters:
+              source_table: samples.bakehouse.sales_franchises
+              target_table: bronze.franchises
+
+        - task_key: silver_franchises
+          depends_on:
+            - task_key: bronze_franchises
+          notebook_task:
+            notebook_path: ../../src/silver.py
+            base_parameters:
+              source_table: bronze.franchises
+              target_table: silver.franchises
+
+        - task_key: gold_sales_by_franchise
+          depends_on:
+            - task_key: quality_sales
+            - task_key: silver_franchises
+          notebook_task:
+            notebook_path: ../../src/gold.py
+            base_parameters:
+              query_path: ${workspace.file_path}/src/sql/sales_by_franchise.sql
+              target_table: gold.sales_by_franchise

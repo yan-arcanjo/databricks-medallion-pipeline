@@ -31,11 +31,22 @@ def calculate_period(load_mode, start_date, end_date, days, timezone):
     return start, end
 
 
-def write_table(spark, df, target_table, load_mode, start, end, keys=None):
-    """Grava em target_table. O DataFrame precisa ter a coluna event_date.
+def filter_period(df, start, end):
+    """Filtra pelo período. Cadastros não têm event_date e passam inteiros."""
+    if "event_date" not in df.columns:
+        return df
+    return df.where(df["event_date"].between(start, end))
 
+
+def write_table(spark, df, target_table, load_mode, start, end, keys=None):
+    """Grava em target_table.
+
+    Sem a coluna event_date, a tabela é um cadastro e é sempre recarregada inteira.
     `keys` só é usado, e obrigatório, em load_mode=merge.
     """
+    if "event_date" not in df.columns:
+        load_mode = "full"
+
     if load_mode == "merge" and not keys:
         raise ValueError("load_mode=merge exige keys")
 

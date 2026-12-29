@@ -2,7 +2,7 @@
 # Padroniza qualquer tabela: colunas em snake_case e textos limpos.
 from pyspark.sql import functions as F
 
-from utils.load_modes import calculate_period, write_table
+from utils.load_modes import calculate_period, filter_period, write_table
 from utils.naming import to_snake_case
 
 p = dbutils.widgets.getAll()
@@ -15,10 +15,7 @@ print(f"{target_table} | {p['load_mode']} | {start} até {end}")
 
 # COMMAND ----------
 
-df = (
-    spark.table(f"{p['catalog']}.{p['source_table']}")
-    .where(F.col("event_date").between(start, end))
-)
+df = filter_period(spark.table(f"{p['catalog']}.{p['source_table']}"), start, end)
 
 # Nomes das colunas em snake_case.
 df = df.toDF(*[to_snake_case(c) for c in df.columns])
