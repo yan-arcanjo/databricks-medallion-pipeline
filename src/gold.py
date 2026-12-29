@@ -4,6 +4,10 @@ from utils.load_modes import calculate_period, write_table
 
 p = dbutils.widgets.getAll()
 
+# Sem ela, o período trazido pela query substituiria a tabela inteira.
+if not p.get("date_column"):
+    raise ValueError("date_column é obrigatório na gold")
+
 start, end = calculate_period(
     p["load_mode"], p["start_date"], p["end_date"], p["days"], p["timezone"]
 )

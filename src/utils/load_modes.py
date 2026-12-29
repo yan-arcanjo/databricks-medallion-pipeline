@@ -50,7 +50,7 @@ def filter_period(df, date_column, load_mode, start, end):
 def write_table(spark, df, target_table, date_column, load_mode, start, end, keys=None):
     """Grava em target_table.
 
-    `date_column` vazio indica um cadastro, sempre recarregado inteiro.
+    Sem `date_column`, a tabela é um cadastro e é sempre recarregada inteira.
     `keys` só é usado, e obrigatório, em load_mode=merge.
     """
     if not date_column:

@@ -20,7 +20,7 @@ df = spark.table(f"{p['catalog']}.{p['source_table']}")
 # Nomes das colunas em snake_case. A coluna do pipeline fica como está.
 df = df.toDF(*[c if c == INGESTION_COLUMN else to_snake_case(c) for c in df.columns])
 
-df = filter_period(df, p["date_column"], p["load_mode"], start, end)
+df = filter_period(df, p.get("date_column"), p["load_mode"], start, end)
 
 # Textos: trim, upper e nulo vira vazio. Números e datas não mudam.
 df = df.select(*[
@@ -31,5 +31,5 @@ df = df.select(*[
 # COMMAND ----------
 
 write_table(
-    spark, df, target_table, p["date_column"], p["load_mode"], start, end, p.get("keys")
+    spark, df, target_table, p.get("date_column"), p["load_mode"], start, end, p.get("keys")
 )

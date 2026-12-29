@@ -169,11 +169,10 @@ Para uma nova tabela, adicione as tasks ao YAML do job:
     base_parameters:
       source_table: bronze.customers
       target_table: silver.customers
-      date_column: "" # cadastro, sem data
       keys: customer_id # opcional: só para load_mode=merge
 ```
 
-- **`date_column`:** obrigatório em todas as tasks. É a coluna de data, ou de data e hora, que define o período. Na silver, use o nome já em `snake_case`. Deixe `""` para cadastros sem data: a tabela é recarregada inteira em qualquer `load_mode`.
+- **`date_column`:** coluna de data, ou de data e hora, que define o período. Na silver, use o nome já em `snake_case`. Sem ela, a tabela é tratada como cadastro e recarregada inteira em qualquer `load_mode`. Na gold, é obrigatória.
 - **Gold:** no lugar de `source_table`, recebe `query_path`. A query escolhe as tabelas que lê, filtra por `:start_date` e `:end_date` e devolve a coluna informada em `date_column`.
 - **`_ingested_at`:** é criada pela bronze. Se a origem já tiver uma coluna com esse nome, o job para.
 
