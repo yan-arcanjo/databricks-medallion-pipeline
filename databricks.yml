@@ -1,13 +1,18 @@
 bundle:
   name: databricks-medallion-pipeline
 
-# Todo YAML colocado em resources/jobs/ vira job no deploy.
+# Todo YAML destas pastas vira job ou dashboard no deploy.
 include:
   - resources/jobs/*.yml
+  - resources/dashboards/*.yml
 
 variables:
   catalog:
     description: Catálogo onde o ambiente grava os dados
+  warehouse_id:
+    description: SQL warehouse que executa as consultas do dashboard
+    lookup:
+      warehouse: Serverless Starter Warehouse
 
 # O workspace vem da variável DATABRICKS_HOST (CI) ou do seu profile local.
 targets:

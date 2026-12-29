@@ -1,0 +1,827 @@
+{
+  "datasets": [
+    {
+      "name": "runs",
+      "displayName": "Execuções",
+      "queryLines": [
+        "-- Uma linha por execução dos jobs publicados por bundle.\n",
+        "WITH current_jobs AS (\n",
+        "  SELECT workspace_id, job_id, name, deployment, delete_time\n",
+        "  FROM jobs\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1\n",
+        "),\n",
+        "runs AS (\n",
+        "  -- A tabela divide execuções longas em fatias de uma hora.\n",
+        "  SELECT\n",
+        "    workspace_id, job_id, run_id,\n",
+        "    MIN(period_start_time) AS started_utc,\n",
+        "    MAX(period_end_time) AS ended_utc,\n",
+        "    MAX_BY(result_state, period_end_time) AS result_state\n",
+        "  FROM job_run_timeline\n",
+        "  GROUP BY workspace_id, job_id, run_id\n",
+        ")\n",
+        "SELECT\n",
+        "  r.run_id,\n",
+        "  j.name AS job_name,\n",
+        "  CASE WHEN j.name LIKE '[dev %' THEN 'dev' ELSE 'prod' END AS environment,\n",
+        "  from_utc_timestamp(r.started_utc, 'America/Sao_Paulo') AS started_at,\n",
+        "  to_date(from_utc_timestamp(r.started_utc, 'America/Sao_Paulo')) AS run_date,\n",
+        "  CASE\n",
+        "    WHEN r.result_state IS NULL THEN 'Em andamento'\n",
+        "    WHEN r.result_state = 'SUCCEEDED' THEN 'Sucesso'\n",
+        "    WHEN r.result_state IN ('CANCELLED', 'SKIPPED') THEN 'Cancelado'\n",
+        "    ELSE 'Falha'\n",
+        "  END AS status,\n",
+        "  CASE WHEN r.result_state = 'SUCCEEDED' THEN 1.0 WHEN r.result_state IS NOT NULL AND r.result_state NOT IN ('CANCELLED', 'SKIPPED') THEN 0.0 END AS success,\n",
+        "  CASE WHEN r.result_state NOT IN ('SUCCEEDED', 'CANCELLED', 'SKIPPED') THEN 1 ELSE 0 END AS failed,\n",
+        "  (unix_timestamp(r.ended_utc) - unix_timestamp(r.started_utc)) / 60.0 AS duration_minutes,\n",
+        "  ROW_NUMBER() OVER (PARTITION BY r.workspace_id, r.job_id ORDER BY r.started_utc DESC) = 1 AS is_latest,\n",
+        "  concat('/jobs/', r.job_id, '/runs/', r.run_id) AS run_path\n",
+        "FROM runs r\n",
+        "JOIN current_jobs j ON r.workspace_id = j.workspace_id AND r.job_id = j.job_id\n",
+        "WHERE j.delete_time IS NULL AND j.deployment.kind = 'BUNDLE'\n",
+        "ORDER BY started_at DESC"
+      ]
+    },
+    {
+      "name": "tasks",
+      "displayName": "Tasks",
+      "queryLines": [
+        "-- Uma linha por task executada dos jobs publicados por bundle.\n",
+        "WITH current_jobs AS (\n",
+        "  SELECT workspace_id, job_id, name, deployment, delete_time\n",
+        "  FROM jobs\n",
+        "  QUALIFY ROW_NUMBER() OVER (PARTITION BY workspace_id, job_id ORDER BY change_time DESC) = 1\n",
+        "),\n",
+        "task_runs AS (\n",
+        "  SELECT\n",
+        "    workspace_id, job_id, job_run_id, run_id, task_key,\n",
+        "    MIN(period_start_time) AS started_utc,\n",
+        "    MAX(period_end_time) AS ended_utc,\n",
+        "    MAX_BY(result_state, period_end_time) AS result_state,\n",
+        "    MAX_BY(termination_code, period_end_time) AS termination_code\n",
+        "  FROM job_task_run_timeline\n",
+        "  GROUP BY workspace_id, job_id, job_run_id, run_id, task_key\n",
+        ")\n",
+        "SELECT\n",
+        "  j.name AS job_name,\n",
+        "  CASE WHEN j.name LIKE '[dev %' THEN 'dev' ELSE 'prod' END AS environment,\n",
+        "  t.task_key,\n",
+        "  from_utc_timestamp(t.started_utc, 'America/Sao_Paulo') AS started_at,\n",
+        "  to_date(from_utc_timestamp(t.started_utc, 'America/Sao_Paulo')) AS run_date,\n",
+        "  CASE WHEN t.result_state = 'SUCCEEDED' THEN 'Sucesso' ELSE 'Falha' END AS status,\n",
+        "  t.termination_code,\n",
+        "  unix_timestamp(t.ended_utc) - unix_timestamp(t.started_utc) AS duration_seconds,\n",
+        "  concat('/jobs/', t.job_id, '/runs/', t.job_run_id) AS run_path\n",
+        "FROM task_runs t\n",
+        "JOIN current_jobs j ON t.workspace_id = j.workspace_id AND t.job_id = j.job_id\n",
+        "WHERE j.delete_time IS NULL AND j.deployment.kind = 'BUNDLE'\n",
+        "  AND t.result_state IS NOT NULL\n",
+        "  AND t.result_state NOT IN ('SKIPPED', 'CANCELLED')\n",
+        "ORDER BY started_at DESC"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Visão geral",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layoutVersion": "GRID_V1",
+      "layout": [
+        {
+          "widget": {
+            "name": "header",
+            "multilineTextboxSpec": {
+              "lines": [
+                "# Observabilidade dos jobs\n",
+                "\n",
+                "Execuções, falhas e duração dos jobs publicados pelo bundle. Os dados vêm das tabelas de sistema e podem levar alguns minutos para aparecer."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 12,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter-environment",
+            "queries": [
+              {
+                "name": "filter-environment_runs",
+                "query": {
+                  "datasetName": "runs",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-environment_tasks",
+                "query": {
+                  "datasetName": "tasks",
+                  "fields": [
+                    {
+                      "name": "environment",
+                      "expression": "`environment`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-single-select",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Ambiente",
+                    "queryName": "filter-environment_runs"
+                  },
+                  {
+                    "fieldName": "environment",
+                    "displayName": "Ambiente",
+                    "queryName": "filter-environment_tasks"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Ambiente"
+              },
+              "selection": {
+                "defaultSelection": {
+                  "values": {
+                    "dataType": "STRING",
+                    "values": [
+                      {
+                        "value": "prod"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "filter-date",
+            "queries": [
+              {
+                "name": "filter-date_runs",
+                "query": {
+                  "datasetName": "runs",
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "filter-date_tasks",
+                "query": {
+                  "datasetName": "tasks",
+                  "fields": [
+                    {
+                      "name": "run_date",
+                      "expression": "`run_date`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-date-range-picker",
+              "encodings": {
+                "fields": [
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Período",
+                    "queryName": "filter-date_runs"
+                  },
+                  {
+                    "fieldName": "run_date",
+                    "displayName": "Período",
+                    "queryName": "filter-date_tasks"
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Período"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 2,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-success-rate",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "runs",
+                  "fields": [
+                    {
+                      "name": "avg(success)",
+                      "expression": "AVG(`success`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(success)",
+                  "displayName": "Taxa de sucesso",
+                  "format": {
+                    "type": "number-percent",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Taxa de sucesso",
+                "showDescription": true,
+                "description": "Execuções concluídas sem falha"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "runs",
+                  "fields": [
+                    {
+                      "name": "count(run_id)",
+                      "expression": "COUNT(`run_id`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "count(run_id)",
+                  "displayName": "Execuções"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Execuções",
+                "showDescription": true,
+                "description": "No período"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-failures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "runs",
+                  "fields": [
+                    {
+                      "name": "sum(failed)",
+                      "expression": "SUM(`failed`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "sum(failed)",
+                  "displayName": "Falhas"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Falhas",
+                "showDescription": true,
+                "description": "No período"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi-duration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "runs",
+                  "fields": [
+                    {
+                      "name": "avg(duration_minutes)",
+                      "expression": "AVG(`duration_minutes`)"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "avg(duration_minutes)",
+                  "displayName": "Minutos",
+                  "format": {
+                    "type": "number",
+                    "decimalPlaces": {
+                      "type": "max",
+                      "places": 1
+                    }
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Duração média",
+                "showDescription": true,
+                "description": "Em minutos"
+              }
+            }
+          },
+          "position": {
+            "x": 9,
+            "y": 4,
+            "width": 3,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "latest-runs",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "runs",
+                  "fields": [
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    },
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "duration_minutes",
+                      "expression": "`duration_minutes`"
+                    },
+                    {
+                      "name": "run_path",
+                      "expression": "`run_path`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "filters": [
+                    {
+                      "expression": "`is_latest` = true"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "job_name",
+                    "displayName": "Job"
+                  },
+                  {
+                    "fieldName": "status",
+                    "displayName": "Situação",
+                    "style": {
+                      "type": "basic",
+                      "rules": [
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Falha"
+                            },
+                            "operator": "="
+                          },
+                          "backgroundColor": {
+                            "hex": "#F9D5CB"
+                          }
+                        },
+                        {
+                          "condition": {
+                            "operand": {
+                              "type": "data-value",
+                              "value": "Sucesso"
+                            },
+                            "operator": "="
+                          },
+                          "backgroundColor": {
+                            "hex": "#CFEAE6"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "fieldName": "started_at",
+                    "displayName": "Início"
+                  },
+                  {
+                    "fieldName": "duration_minutes",
+                    "displayName": "Minutos",
+                    "format": {
+                      "type": "number",
+                      "decimalPlaces": {
+                        "type": "max",
+                        "places": 1
+                      }
+                    }
+                  },
+                  {
+                    "fieldName": "run_path",
+                    "displayName": "Abrir",
+                    "link": {
+                      "templatedURL": "{{@}}"
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Última execução de cada job",
+                "showDescription": true,
+                "description": "Está tudo bem agora?"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 7,
+            "width": 12,
+            "height": 4
+          }
+        },
+        {
+          "widget": {
+            "name": "runs-by-day",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "runs",
+                  "fields": [
+                    {
+                      "name": "daily(run_date)",
+                      "expression": "DATE_TRUNC(\"DAY\", `run_date`)"
+                    },
+                    {
+                      "name": "count(run_id)",
+                      "expression": "COUNT(`run_id`)"
+                    },
+                    {
+                      "name": "status",
+                      "expression": "`status`"
+                    }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": {
+                  "fieldName": "daily(run_date)",
+                  "displayName": "Dia",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "count(run_id)",
+                  "displayName": "Execuções",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "status",
+                  "displayName": "Situação",
+                  "scale": {
+                    "type": "categorical",
+                    "mappings": [
+                      {
+                        "value": "Sucesso",
+                        "color": "#2A9D8F"
+                      },
+                      {
+                        "value": "Falha",
+                        "color": "#E4572E"
+                      },
+                      {
+                        "value": "Cancelado",
+                        "color": "#9AA5B1"
+                      },
+                      {
+                        "value": "Em andamento",
+                        "color": "#3C6997"
+                      }
+                    ]
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Execuções por dia",
+                "showDescription": true,
+                "description": "Está falhando mais?"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "task-duration",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "tasks",
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "duration_seconds",
+                      "expression": "`duration_seconds`"
+                    },
+                    {
+                      "name": "task_key",
+                      "expression": "`task_key`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "started_at",
+                  "displayName": "Início",
+                  "scale": {
+                    "type": "temporal"
+                  }
+                },
+                "y": {
+                  "fieldName": "duration_seconds",
+                  "displayName": "Segundos",
+                  "scale": {
+                    "type": "quantitative"
+                  }
+                },
+                "color": {
+                  "fieldName": "task_key",
+                  "displayName": "Task",
+                  "scale": {
+                    "type": "categorical"
+                  }
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Duração por task",
+                "showDescription": true,
+                "description": "Algo está ficando lento?"
+              }
+            }
+          },
+          "position": {
+            "x": 6,
+            "y": 11,
+            "width": 6,
+            "height": 6
+          }
+        },
+        {
+          "widget": {
+            "name": "recent-failures",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "tasks",
+                  "fields": [
+                    {
+                      "name": "started_at",
+                      "expression": "`started_at`"
+                    },
+                    {
+                      "name": "job_name",
+                      "expression": "`job_name`"
+                    },
+                    {
+                      "name": "task_key",
+                      "expression": "`task_key`"
+                    },
+                    {
+                      "name": "termination_code",
+                      "expression": "`termination_code`"
+                    },
+                    {
+                      "name": "duration_seconds",
+                      "expression": "`duration_seconds`"
+                    },
+                    {
+                      "name": "run_path",
+                      "expression": "`run_path`"
+                    }
+                  ],
+                  "disaggregated": true,
+                  "filters": [
+                    {
+                      "expression": "`status` = 'Falha'"
+                    }
+                  ]
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  {
+                    "fieldName": "started_at",
+                    "displayName": "Início"
+                  },
+                  {
+                    "fieldName": "job_name",
+                    "displayName": "Job"
+                  },
+                  {
+                    "fieldName": "task_key",
+                    "displayName": "Task"
+                  },
+                  {
+                    "fieldName": "termination_code",
+                    "displayName": "Motivo"
+                  },
+                  {
+                    "fieldName": "duration_seconds",
+                    "displayName": "Segundos"
+                  },
+                  {
+                    "fieldName": "run_path",
+                    "displayName": "Abrir",
+                    "link": {
+                      "templatedURL": "{{@}}"
+                    }
+                  }
+                ]
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Falhas recentes",
+                "showDescription": true,
+                "description": "O que quebrou? Abra a execução para ver a mensagem de erro."
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 17,
+            "width": 12,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ],
+  "uiSettings": {
+    "theme": {
+      "canvasBackgroundColor": {
+        "light": "#FCFCFC",
+        "dark": "#1F272D"
+      },
+      "widgetBackgroundColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "widgetBorderColor": {
+        "light": "#FFFFFF",
+        "dark": "#11171C"
+      },
+      "fontColor": {
+        "light": "#11171C",
+        "dark": "#E8ECF0"
+      },
+      "selectionColor": {
+        "light": "#2272B4",
+        "dark": "#8ACAFF"
+      },
+      "visualizationColors": [
+        "#0072B2",
+        "#E69F00",
+        "#009E73",
+        "#CC79A7",
+        "#D55E00",
+        "#56B4E9",
+        "#6B4C9A"
+      ],
+      "widgetHeaderAlignment": "LEFT"
+    }
+  }
+}
