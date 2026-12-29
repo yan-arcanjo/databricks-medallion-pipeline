@@ -1,0 +1,31 @@
+# Regras de qualidade da silver.sales.
+# expectation: nome da regra no Great Expectations; os demais campos são os parâmetros dela.
+# on_failure: stop interrompe o job antes da gold | warn só avisa no log.
+
+- expectation: ExpectColumnValuesToNotBeNull
+  column: transaction_id
+  on_failure: stop
+
+- expectation: ExpectColumnValuesToBeUnique
+  column: transaction_id
+  on_failure: stop
+
+- expectation: ExpectColumnValuesToBeBetween
+  column: quantity
+  min_value: 1
+  on_failure: warn
+
+- expectation: ExpectColumnValuesToBeBetween
+  column: total_price
+  min_value: 1
+  on_failure: warn
+
+- expectation: ExpectColumnValuesToBeInSet
+  column: payment_method
+  value_set: [AMEX, MASTERCARD, VISA]
+  on_failure: warn
+
+- expectation: UnexpectedRowsExpectation
+  description: total_price deve ser quantity x unit_price
+  unexpected_rows_query: SELECT * FROM {batch} WHERE total_price <> quantity * unit_price
+  on_failure: warn

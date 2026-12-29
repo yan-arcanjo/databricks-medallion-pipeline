@@ -51,9 +51,20 @@ resources:
               source_table: bronze.sales
               target_table: silver.sales
 
-        - task_key: gold_sales_by_product
+        # Se uma regra com on_failure=stop falhar, a gold não roda.
+        - task_key: quality_sales
           depends_on:
             - task_key: silver_sales
+          disable_auto_optimization: true # sem nova tentativa: dado ruim continua ruim
+          notebook_task:
+            notebook_path: ../../src/quality.py
+            base_parameters:
+              source_table: silver.sales
+              expectations_path: ${workspace.file_path}/src/expectations/sales.yml
+
+        - task_key: gold_sales_by_product
+          depends_on:
+            - task_key: quality_sales
           notebook_task:
             notebook_path: ../../src/gold.py
             base_parameters:
