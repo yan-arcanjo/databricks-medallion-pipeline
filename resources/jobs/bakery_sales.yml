@@ -33,6 +33,7 @@ resources:
           default: America/Sao_Paulo
 
       # Sem cluster definido, as tasks rodam em serverless.
+      # date_column: coluna usada para filtrar e substituir o período.
       tasks:
         - task_key: bronze_sales
           notebook_task:
@@ -50,6 +51,7 @@ resources:
             base_parameters:
               source_table: bronze.sales
               target_table: silver.sales
+              date_column: date_time
 
         # Se uma regra com on_failure=stop falhar, a gold não roda.
         - task_key: quality_sales
@@ -61,6 +63,7 @@ resources:
             base_parameters:
               source_table: silver.sales
               expectations_path: ${workspace.file_path}/src/expectations/sales.yml
+              date_column: date_time
 
         - task_key: gold_sales_by_product
           depends_on:
@@ -70,14 +73,15 @@ resources:
             base_parameters:
               query_path: ${workspace.file_path}/src/sql/sales_by_product.sql
               target_table: gold.sales_by_product
+              date_column: sale_date
 
-        # Cadastro: sem date_column, é recarregado inteiro a cada execução.
         - task_key: bronze_franchises
           notebook_task:
             notebook_path: ../../src/bronze.py
             base_parameters:
               source_table: samples.bakehouse.sales_franchises
               target_table: bronze.franchises
+              date_column: "" # cadastro: recarrega inteira
 
         - task_key: silver_franchises
           depends_on:
@@ -87,6 +91,7 @@ resources:
             base_parameters:
               source_table: bronze.franchises
               target_table: silver.franchises
+              date_column: ""
 
         - task_key: quality_franchises
           depends_on:
@@ -97,6 +102,7 @@ resources:
             base_parameters:
               source_table: silver.franchises
               expectations_path: ${workspace.file_path}/src/expectations/franchises.yml
+              date_column: ""
 
         - task_key: gold_sales_by_franchise
           depends_on:
@@ -107,3 +113,4 @@ resources:
             base_parameters:
               query_path: ${workspace.file_path}/src/sql/sales_by_franchise.sql
               target_table: gold.sales_by_franchise
+              date_column: sale_date

@@ -35,7 +35,7 @@ with open(p["expectations_path"], encoding="utf-8") as f:
 # COMMAND ----------
 
 # Valida só o período que acabou de ser carregado; cadastros, por inteiro.
-df = filter_period(spark.table(table), start, end)
+df = filter_period(spark.table(table), p["date_column"], p["load_mode"], start, end)
 
 batch = (
     gx.get_context(mode="ephemeral")

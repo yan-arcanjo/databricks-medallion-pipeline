@@ -2,7 +2,7 @@
 # Padroniza qualquer tabela: colunas em snake_case e textos limpos.
 from pyspark.sql import functions as F
 
-from utils.load_modes import TECHNICAL_COLUMNS, calculate_period, filter_period, write_table
+from utils.load_modes import INGESTION_COLUMN, calculate_period, filter_period, write_table
 from utils.naming import to_snake_case
 
 p = dbutils.widgets.getAll()
@@ -15,10 +15,12 @@ print(f"{target_table} | {p['load_mode']} | {start} até {end}")
 
 # COMMAND ----------
 
-df = filter_period(spark.table(f"{p['catalog']}.{p['source_table']}"), start, end)
+df = spark.table(f"{p['catalog']}.{p['source_table']}")
 
-# Nomes das colunas em snake_case. As colunas do pipeline ficam como estão.
-df = df.toDF(*[c if c in TECHNICAL_COLUMNS else to_snake_case(c) for c in df.columns])
+# Nomes das colunas em snake_case. A coluna do pipeline fica como está.
+df = df.toDF(*[c if c == INGESTION_COLUMN else to_snake_case(c) for c in df.columns])
+
+df = filter_period(df, p["date_column"], p["load_mode"], start, end)
 
 # Textos: trim, upper e nulo vira vazio. Números e datas não mudam.
 df = df.select(*[
@@ -28,4 +30,6 @@ df = df.select(*[
 
 # COMMAND ----------
 
-write_table(spark, df, target_table, p["load_mode"], start, end, p.get("keys"))
+write_table(
+    spark, df, target_table, p["date_column"], p["load_mode"], start, end, p.get("keys")
+)

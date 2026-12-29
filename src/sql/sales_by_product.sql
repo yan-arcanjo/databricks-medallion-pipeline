@@ -1,10 +1,10 @@
 -- Vendas por dia e produto.
 SELECT
-  _event_date,
+  to_date(date_time) AS sale_date,
   product,
   COUNT(*) AS sales,
   SUM(quantity) AS items,
   SUM(total_price) AS revenue
 FROM silver.sales
-WHERE _event_date BETWEEN :start_date AND :end_date
-GROUP BY _event_date, product
+WHERE to_date(date_time) BETWEEN :start_date AND :end_date
+GROUP BY ALL

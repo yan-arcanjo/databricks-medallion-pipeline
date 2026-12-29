@@ -161,11 +161,12 @@ Para uma nova tabela, adicione as tasks ao YAML do job:
     base_parameters:
       source_table: bronze.customers
       target_table: silver.customers
+      date_column: "" # cadastro, sem data
       keys: customer_id # opcional: só para load_mode=merge
 ```
 
-- **Bronze:** também recebe `date_column`, a coluna de data da origem. Sem ela, a tabela é tratada como cadastro e recarregada inteira em todas as execuções, em qualquer `load_mode`.
-- **Colunas com `_`:** `_event_date` e `_ingested_at` são criadas pelo pipeline. Se a origem já tiver uma delas, a bronze para com erro. Uma `event_date` da origem é mantida como coluna normal.
-- **Gold:** no lugar de `source_table`, recebe `query_path`. A query escolhe as tabelas que lê, filtra por `:start_date` e `:end_date` e devolve a coluna `_event_date`; sem ela, o job para.
+- **`date_column`:** obrigatório em todas as tasks. É a coluna de data, ou de data e hora, que define o período. Na silver, use o nome já em `snake_case`. Deixe `""` para cadastros sem data: a tabela é recarregada inteira em qualquer `load_mode`.
+- **Gold:** no lugar de `source_table`, recebe `query_path`. A query escolhe as tabelas que lê, filtra por `:start_date` e `:end_date` e devolve a coluna informada em `date_column`.
+- **`_ingested_at`:** é criada pela bronze. Se a origem já tiver uma coluna com esse nome, o job para.
 
 Para um novo job, copie `resources/jobs/bakery_sales.yml` e troque o identificador, o `name` e as tasks.
