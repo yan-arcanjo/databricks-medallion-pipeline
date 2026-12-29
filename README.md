@@ -7,7 +7,7 @@ Pipeline medallion (bronze, silver, gold) no Databricks, com jobs em YAML e depl
 Vendas de uma rede de padarias, dos dados de exemplo do Databricks:
 
 ```
-samples.bakehouse.sales_transactions → bronze → silver → gold
+samples.bakehouse.sales_transactions → bronze → silver → qualidade → gold
 ```
 
 | Camada | O que faz | Tabela |
@@ -22,6 +22,7 @@ samples.bakehouse.sales_transactions → bronze → silver → gold
 - **Um notebook por camada:** a mesma lógica atende qualquer tabela, definida por parâmetros no YAML.
 - **Modos de carga:** `window`, `merge` e `full`, escolhidos ao executar o job.
 - **Reprocessamento sem duplicar:** por datas ou por quantidade de dias.
+- **Qualidade de dados:** regras com Great Expectations entre a silver e a gold; se uma regra crítica falhar, a gold não roda.
 - **Ambientes separados:** `dev` e `prod` gravam em catálogos diferentes do Unity Catalog.
 - **CI/CD:** o pull request valida o bundle, e o merge na `main` publica em produção.
 
@@ -32,6 +33,8 @@ samples.bakehouse.sales_transactions → bronze → silver → gold
 | `databricks.yml` | define o projeto e os ambientes `dev` e `prod` |
 | `resources/jobs/` | um YAML por job |
 | `src/bronze.py`, `src/silver.py`, `src/gold.py` | um notebook por camada |
+| `src/quality.py` | valida uma tabela com Great Expectations |
+| `src/expectations/` | regras de qualidade, um `.yml` por tabela |
 | `src/sql/` | queries da gold |
 | `src/utils/load_modes.py` | período e gravação: `window`, `merge` e `full` |
 | `src/utils/naming.py` | conversão de nomes para `snake_case` |
@@ -127,6 +130,21 @@ No Databricks, abra o job, escolha **Run now with different settings** e altere 
 O `merge` exige o parâmetro `keys` em cada task, com a chave da tabela. O `full` só recupera o que ainda existe na origem.
 
 Ao reexecutar uma falha em outro dia, informe as datas: sem elas, o job usa o dia anterior à execução.
+
+## Qualidade de dados
+
+As regras da `silver.sales` ficam em `src/expectations/sales.yml`:
+
+```yaml
+- expectation: ExpectColumnValuesToBeUnique
+  column: transaction_id
+  on_failure: stop
+```
+
+- `expectation` é o nome da regra no [Great Expectations](https://greatexpectations.io/expectations/); os demais campos são os parâmetros dela.
+- `on_failure: stop` interrompe o job antes da gold; `warn` só registra no log da task.
+
+A validação cobre o período carregado. Uma chave repetida em dias diferentes só é detectada em uma carga `full`.
 
 ## Criar um novo job
 
