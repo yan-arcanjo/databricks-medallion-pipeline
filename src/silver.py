@@ -2,7 +2,7 @@
 # Padroniza qualquer tabela: colunas em snake_case e textos limpos.
 from pyspark.sql import functions as F
 
-from utils.load_modes import calculate_period, filter_period, write_table
+from utils.load_modes import TECHNICAL_COLUMNS, calculate_period, filter_period, write_table
 from utils.naming import to_snake_case
 
 p = dbutils.widgets.getAll()
@@ -17,8 +17,8 @@ print(f"{target_table} | {p['load_mode']} | {start} até {end}")
 
 df = filter_period(spark.table(f"{p['catalog']}.{p['source_table']}"), start, end)
 
-# Nomes das colunas em snake_case.
-df = df.toDF(*[to_snake_case(c) for c in df.columns])
+# Nomes das colunas em snake_case. As colunas do pipeline ficam como estão.
+df = df.toDF(*[c if c in TECHNICAL_COLUMNS else to_snake_case(c) for c in df.columns])
 
 # Textos: trim, upper e nulo vira vazio. Números e datas não mudam.
 df = df.select(*[

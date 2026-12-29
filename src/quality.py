@@ -18,9 +18,8 @@ os.environ["GX_ANALYTICS_ENABLED"] = "false"
 import great_expectations as gx
 import great_expectations.expectations as gxe
 import yaml
-from pyspark.sql import functions as F
 
-from utils.load_modes import calculate_period
+from utils.load_modes import calculate_period, filter_period
 
 p = dbutils.widgets.getAll()
 
@@ -35,8 +34,8 @@ with open(p["expectations_path"], encoding="utf-8") as f:
 
 # COMMAND ----------
 
-# Valida só o período que acabou de ser carregado.
-df = spark.table(table).where(F.col("event_date").between(start, end))
+# Valida só o período que acabou de ser carregado; cadastros, por inteiro.
+df = filter_period(spark.table(table), start, end)
 
 batch = (
     gx.get_context(mode="ephemeral")

@@ -2,7 +2,7 @@
 # Copia a origem, sem tratamento, e registra quando cada linha foi ingerida.
 from pyspark.sql import functions as F
 
-from utils.load_modes import calculate_period, filter_period, write_table
+from utils.load_modes import TECHNICAL_COLUMNS, calculate_period, filter_period, write_table
 
 p = dbutils.widgets.getAll()
 
@@ -16,11 +16,15 @@ print(f"{target_table} | {p['load_mode']} | {start} até {end}")
 
 df = spark.table(p["source_table"])
 
+conflicts = [c for c in df.columns if c.lower() in TECHNICAL_COLUMNS]
+if conflicts:
+    raise ValueError(f"{p['source_table']} já tem colunas reservadas do pipeline: {conflicts}")
+
 # Cadastros, como franquias, não têm date_column.
 if p.get("date_column"):
-    df = df.withColumn("event_date", F.to_date(p["date_column"]))
+    df = df.withColumn("_event_date", F.to_date(p["date_column"]))
 
-df = filter_period(df, start, end).withColumn("ingested_at", F.current_timestamp())
+df = filter_period(df, start, end).withColumn("_ingested_at", F.current_timestamp())
 
 # COMMAND ----------
 

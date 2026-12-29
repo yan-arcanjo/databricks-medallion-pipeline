@@ -9,12 +9,12 @@ Vendas de uma rede de padarias, dos dados de exemplo do Databricks:
 ```
 sales_transactions → bronze → silver → qualidade ─┬→ gold.sales_by_product
                                                   └→ gold.sales_by_franchise
-sales_franchises ──→ bronze → silver ─────────────┘
+sales_franchises ──→ bronze → silver → qualidade ─┘
 ```
 
 | Camada | O que faz | Tabela |
 |---|---|---|
-| Bronze | copia a origem e registra a hora da ingestão em `ingested_at` | `bronze.sales`, `bronze.franchises` |
+| Bronze | copia a origem e registra a hora da ingestão em `_ingested_at` | `bronze.sales`, `bronze.franchises` |
 | Silver | padroniza: colunas em `snake_case`; textos com `trim`, `upper` e nulo vira vazio | `silver.sales`, `silver.franchises` |
 | Gold | soma vendas, itens e faturamento por dia e produto, e por dia e franquia | `gold.sales_by_product`, `gold.sales_by_franchise` |
 
@@ -135,7 +135,7 @@ Ao reexecutar uma falha em outro dia, informe as datas: sem elas, o job usa o di
 
 ## Qualidade de dados
 
-As regras da `silver.sales` ficam em `src/expectations/sales.yml`:
+As regras ficam em `src/expectations/`, um arquivo por tabela. Exemplo de `sales.yml`:
 
 ```yaml
 - expectation: ExpectColumnValuesToBeUnique
@@ -165,6 +165,7 @@ Para uma nova tabela, adicione as tasks ao YAML do job:
 ```
 
 - **Bronze:** também recebe `date_column`, a coluna de data da origem. Sem ela, a tabela é tratada como cadastro e recarregada inteira em todas as execuções, em qualquer `load_mode`.
-- **Gold:** no lugar de `source_table`, recebe `query_path`. A query escolhe as tabelas que lê, filtra por `:start_date` e `:end_date` e devolve a coluna `event_date`.
+- **Colunas com `_`:** `_event_date` e `_ingested_at` são criadas pelo pipeline. Se a origem já tiver uma delas, a bronze para com erro. Uma `event_date` da origem é mantida como coluna normal.
+- **Gold:** no lugar de `source_table`, recebe `query_path`. A query escolhe as tabelas que lê, filtra por `:start_date` e `:end_date` e devolve a coluna `_event_date`; sem ela, o job para.
 
 Para um novo job, copie `resources/jobs/bakery_sales.yml` e troque o identificador, o `name` e as tasks.

@@ -4,6 +4,9 @@ from zoneinfo import ZoneInfo
 
 LOAD_MODES = ("window", "merge", "full")
 
+# Colunas criadas pelo pipeline. O _ evita confusão com colunas da origem.
+TECHNICAL_COLUMNS = ("_event_date", "_ingested_at")
+
 
 def calculate_period(load_mode, start_date, end_date, days, timezone):
     """Devolve (início, fim), com as duas datas inclusas.
@@ -32,19 +35,19 @@ def calculate_period(load_mode, start_date, end_date, days, timezone):
 
 
 def filter_period(df, start, end):
-    """Filtra pelo período. Cadastros não têm event_date e passam inteiros."""
-    if "event_date" not in df.columns:
+    """Filtra pelo período. Cadastros não têm _event_date e passam inteiros."""
+    if "_event_date" not in df.columns:
         return df
-    return df.where(df["event_date"].between(start, end))
+    return df.where(df["_event_date"].between(start, end))
 
 
 def write_table(spark, df, target_table, load_mode, start, end, keys=None):
     """Grava em target_table.
 
-    Sem a coluna event_date, a tabela é um cadastro e é sempre recarregada inteira.
+    Sem a coluna _event_date, a tabela é um cadastro e é sempre recarregada inteira.
     `keys` só é usado, e obrigatório, em load_mode=merge.
     """
-    if "event_date" not in df.columns:
+    if "_event_date" not in df.columns:
         load_mode = "full"
 
     if load_mode == "merge" and not keys:
@@ -69,5 +72,5 @@ def write_table(spark, df, target_table, load_mode, start, end, keys=None):
 
     else:
         # Substitui só o período. Também cria a tabela na primeira carga.
-        period = f"event_date BETWEEN '{start}' AND '{end}'"
+        period = f"_event_date BETWEEN '{start}' AND '{end}'"
         df.write.mode("overwrite").option("replaceWhere", period).saveAsTable(target_table)

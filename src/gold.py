@@ -19,6 +19,10 @@ with open(p["query_path"], encoding="utf-8") as f:
 spark.sql(f"USE CATALOG `{p['catalog']}`")
 df = spark.sql(query, args={"start_date": start, "end_date": end})
 
+# Sem a data, uma carga de um dia substituiria a tabela inteira.
+if "_event_date" not in df.columns:
+    raise ValueError(f"A query de {target_table} precisa devolver a coluna _event_date")
+
 # COMMAND ----------
 
 write_table(spark, df, target_table, p["load_mode"], start, end, p.get("keys"))

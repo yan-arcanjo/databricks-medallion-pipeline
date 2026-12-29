@@ -88,10 +88,20 @@ resources:
               source_table: bronze.franchises
               target_table: silver.franchises
 
+        - task_key: quality_franchises
+          depends_on:
+            - task_key: silver_franchises
+          disable_auto_optimization: true
+          notebook_task:
+            notebook_path: ../../src/quality.py
+            base_parameters:
+              source_table: silver.franchises
+              expectations_path: ${workspace.file_path}/src/expectations/franchises.yml
+
         - task_key: gold_sales_by_franchise
           depends_on:
             - task_key: quality_sales
-            - task_key: silver_franchises
+            - task_key: quality_franchises
           notebook_task:
             notebook_path: ../../src/gold.py
             base_parameters:
