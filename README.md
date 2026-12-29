@@ -1,15 +1,22 @@
 # databricks-medallion-pipeline
 
+[![CI/CD](https://github.com/yan-arcanjo/databricks-medallion-pipeline/actions/workflows/ci-cd.yml/badge.svg?branch=main)](https://github.com/yan-arcanjo/databricks-medallion-pipeline/actions/workflows/ci-cd.yml)
+
 Pipeline medallion (bronze, silver, gold) no Databricks, com jobs em YAML e deploy via GitHub Actions.
+
+![Execução do job em produção, com as oito tasks concluídas](docs/images/job-run.png)
 
 ## Arquitetura
 
 Vendas de uma rede de padarias, dos dados de exemplo do Databricks:
 
-```
-sales_transactions → bronze → silver → qualidade ─┬→ gold.sales_by_product
-                                                  └→ gold.sales_by_franchise
-sales_franchises ──→ bronze → silver → qualidade ─┘
+```mermaid
+flowchart LR
+    O1[(sales_transactions)] --> B1[bronze.sales] --> S1[silver.sales] --> Q1{{qualidade}}
+    O2[(sales_franchises)] --> B2[bronze.franchises] --> S2[silver.franchises] --> Q2{{qualidade}}
+    Q1 --> G1[gold.sales_by_product]
+    Q1 --> G2[gold.sales_by_franchise]
+    Q2 --> G2
 ```
 
 | Camada | O que faz | Tabela |
@@ -17,6 +24,14 @@ sales_franchises ──→ bronze → silver → qualidade ─┘
 | Bronze | copia a origem e registra a hora da ingestão em `_ingested_at` | `bronze.sales`, `bronze.franchises` |
 | Silver | padroniza: colunas em `snake_case`; textos com `trim`, `upper` e nulo vira vazio | `silver.sales`, `silver.franchises` |
 | Gold | soma vendas, itens e faturamento por dia e produto, e por dia e franquia | `gold.sales_by_product`, `gold.sales_by_franchise` |
+
+Resultado em `gold.sales_by_franchise`, com o JOIN entre vendas e franquias:
+
+![Dez linhas da tabela gold.sales_by_franchise](docs/images/gold-table.png)
+
+Cada ambiente é um catálogo do Unity Catalog, com um schema por camada:
+
+![Catálogo prod com os schemas bronze, silver e gold](docs/images/catalog.png)
 
 ## Destaques
 
@@ -114,6 +129,8 @@ As tabelas são criadas na primeira execução. Os dados de exemplo vão de 01/0
 
 O deploy cria ou atualiza o job, mas não o executa. O agendamento está pausado, porque os dados de exemplo são de 2024.
 
+![Deploy em produção pelo GitHub Actions](docs/images/github-actions.png)
+
 ## Reprocessar um período
 
 No Databricks, abra o job, escolha **Run now with different settings** e altere os parâmetros:
@@ -167,6 +184,8 @@ A validação cobre o período carregado. Uma chave repetida em dias diferentes 
 ## Observabilidade
 
 O dashboard **Observabilidade dos jobs** mostra a última execução de cada job, as falhas recentes e a duração por task, com filtro de ambiente e período. Os dados vêm de `system.lakeflow` e podem levar alguns minutos para aparecer.
+
+![Dashboard de observabilidade dos jobs](docs/images/dashboard.png)
 
 Cada pessoa consulta com as próprias permissões, então precisa de leitura em `system.lakeflow`. O dashboard não envia alertas.
 
