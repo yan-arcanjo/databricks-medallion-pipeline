@@ -47,11 +47,14 @@ def filter_period(df, date_column, load_mode, start, end):
     return df.where(period_condition(date_column, start, end))
 
 
-def write_table(spark, df, target_table, date_column, load_mode, start, end, keys=None):
+def write_table(
+    spark, df, target_table, date_column, load_mode, start, end, keys=None, cluster_by=None
+):
     """Grava em target_table.
 
     Sem `date_column`, a tabela é um cadastro e é sempre recarregada inteira.
     `keys` só é usado, e obrigatório, em load_mode=merge.
+    `cluster_by` define o liquid clustering quando a tabela é criada ou recriada.
     """
     if not date_column:
         load_mode = "full"
@@ -61,11 +64,16 @@ def write_table(spark, df, target_table, date_column, load_mode, start, end, key
     if load_mode == "merge" and not keys:
         raise ValueError("load_mode=merge exige keys")
 
+    table_exists = spark.catalog.tableExists(target_table)
+    writer = df.write.mode("overwrite")
+    if cluster_by and (load_mode == "full" or not table_exists):
+        writer = writer.clusterBy(*[c.strip() for c in cluster_by.split(",")])
+
     if load_mode == "full":
         # Substitui a tabela inteira.
-        df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(target_table)
+        writer.option("overwriteSchema", "true").saveAsTable(target_table)
 
-    elif load_mode == "merge" and spark.catalog.tableExists(target_table):
+    elif load_mode == "merge" and table_exists:
         # Atualiza as linhas que já existem e insere as novas. Não apaga nada.
         from delta.tables import DeltaTable
 
@@ -81,4 +89,4 @@ def write_table(spark, df, target_table, date_column, load_mode, start, end, key
     else:
         # Substitui só o período. Também cria a tabela na primeira carga.
         period = period_condition(date_column, start, end)
-        df.write.mode("overwrite").option("replaceWhere", period).saveAsTable(target_table)
+        writer.option("replaceWhere", period).saveAsTable(target_table)

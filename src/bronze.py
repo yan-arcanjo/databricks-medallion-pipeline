@@ -25,5 +25,6 @@ df = df.withColumn(INGESTION_COLUMN, F.current_timestamp())
 # COMMAND ----------
 
 write_table(
-    spark, df, target_table, p.get("date_column"), p["load_mode"], start, end, p.get("keys")
+    spark, df, target_table, p.get("date_column"), p["load_mode"], start, end,
+    keys=p.get("keys"), cluster_by=p.get("cluster_by"),
 )

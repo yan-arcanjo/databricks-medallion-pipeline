@@ -135,6 +135,20 @@ O `merge` exige o parâmetro `keys` em cada task, com a chave da tabela. O `full
 
 Ao reexecutar uma falha em outro dia, informe as datas: sem elas, o job usa o dia anterior à execução.
 
+## Organização física das tabelas
+
+As tabelas de vendas usam **liquid clustering** no lugar de `PARTITIONED BY`:
+
+| Camada | Colunas | O que acelera |
+|---|---|---|
+| Bronze e silver | data da venda | o `window`, que filtra e substitui por período |
+| Gold | `sale_date` e produto ou franquia | as consultas de negócio |
+
+- não cria uma pasta por valor, evitando muitos arquivos pequenos em tabelas de baixo volume
+- as colunas podem ser trocadas depois sem reescrever a tabela inteira
+
+Com o volume dos dados de exemplo não há ganho perceptível de desempenho; a configuração mostra como seria em tabelas grandes.
+
 ## Qualidade de dados
 
 As regras ficam em `src/expectations/`, um arquivo por tabela. Exemplo de `sales.yml`:
@@ -174,6 +188,7 @@ Para uma nova tabela, adicione as tasks ao YAML do job:
 
 - **`date_column`:** coluna de data, ou de data e hora, que define o período. Na silver, use o nome já em `snake_case`. Sem ela, a tabela é tratada como cadastro e recarregada inteira em qualquer `load_mode`. Na gold, é obrigatória.
 - **Gold:** no lugar de `source_table`, recebe `query_path`. A query escolhe as tabelas que lê, filtra por `:start_date` e `:end_date` e devolve a coluna informada em `date_column`.
+- **`cluster_by`:** opcional. Colunas do liquid clustering, separadas por vírgula. É aplicado quando a tabela é criada ou recarregada com `full`.
 - **`_ingested_at`:** é criada pela bronze. Se a origem já tiver uma coluna com esse nome, o job para.
 
 Para um novo job, copie `resources/jobs/bakery_sales.yml` e troque o identificador, o `name` e as tasks.

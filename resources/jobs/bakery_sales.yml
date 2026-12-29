@@ -35,6 +35,7 @@ resources:
       # Sem cluster definido, as tasks rodam em serverless.
       # date_column: coluna que define o período. Sem ela, a tabela é um cadastro
       # e recarrega inteira. Na gold, é obrigatória.
+      # cluster_by: opcional, liquid clustering. Mais de uma coluna: separe por vírgula.
       tasks:
         - task_key: bronze_sales
           notebook_task:
@@ -43,6 +44,7 @@ resources:
               source_table: samples.bakehouse.sales_transactions
               target_table: bronze.sales
               date_column: dateTime
+              cluster_by: dateTime
 
         - task_key: silver_sales
           depends_on:
@@ -53,6 +55,7 @@ resources:
               source_table: bronze.sales
               target_table: silver.sales
               date_column: date_time
+              cluster_by: date_time
 
         # Se uma regra com on_failure=stop falhar, a gold não roda.
         - task_key: quality_sales
@@ -74,7 +77,8 @@ resources:
             base_parameters:
               query_path: ${workspace.file_path}/src/sql/sales_by_product.sql
               target_table: gold.sales_by_product
-              date_column: sale_date
+              date_column: sale_date # window: substitui só estes dias na gold
+              cluster_by: sale_date, product
 
         - task_key: bronze_franchises
           notebook_task:
@@ -111,4 +115,5 @@ resources:
             base_parameters:
               query_path: ${workspace.file_path}/src/sql/sales_by_franchise.sql
               target_table: gold.sales_by_franchise
-              date_column: sale_date
+              date_column: sale_date # window: substitui só estes dias na gold
+              cluster_by: sale_date, franchise_id
